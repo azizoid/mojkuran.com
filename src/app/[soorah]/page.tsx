@@ -2,7 +2,6 @@ import { notFound } from 'next/navigation'
 
 import { soorahList } from '@/assets/soorah-list-object'
 import { Bismillah } from '@/components/Bismillah/Bismillah'
-import type { DisplayData } from '@/helpers/types'
 import { getView } from '@/utility/getView'
 
 import { getSoorahService } from './getSoorahService'
@@ -46,14 +45,7 @@ const SoorahPage = async (props: SoorahProps) => {
     notFound()
   }
 
-  let out: DisplayData[]
-  try {
-    out = await getSoorahService({ soorah })
-  } catch (error) {
-    // If soorah is not found or database error, return 404
-    console.error('Error loading soorah:', error)
-    notFound()
-  }
+  const out = await getSoorahService({ soorah })
 
   const sajda = soorahList.find((soorahItem) => soorahItem.id === soorah)?.sajda
 

@@ -1,67 +1,54 @@
 'use client'
 
 import { useParams } from 'next/navigation'
-import { type ChangeEvent, type SyntheticEvent, useEffect, useState } from 'react'
+import { type ChangeEvent, type SyntheticEvent, useState } from 'react'
 
 import { soorahList } from '@/assets/soorah-list-object'
 import { type FormProps, getView } from '@/utility/getView'
-import { decodePathSegment } from '@/utility/decodePathSegment'
+import { useSearchQuery } from '@/utility/useSearchQuery'
 
 export const Form = () => {
   const params = useParams()
-  // const searchParams = useSearchParams()
-
-  const soorah = Number(params?.soorah?.toString()) || null
-  const ayah = Number(params?.ayah?.toString()) || null
-  const query = params?.search && params.search.toString() !== 'app'
-    ? params.search.toString()
-    : null
-  const translator = 1 // Number(searchParams?.get('t') || process.env.NEXT_PUBLIC_DEFAULT_TRANSLATOR)
-
-  const [state, setState] = useState<FormProps>(() =>
-    getView({ s: soorah, a: ayah, q: query, t: translator })
-  )
-
-  useEffect(() => {
-    const [route, search] = window.location.pathname.split('/').filter(Boolean)
-    if (route === 'search' && search && search !== 'app') {
-      setState(getView({ q: decodePathSegment(search), t: translator }))
-    }
-  }, [])
+  const query = useSearchQuery()
+  const [draft, setDraft] = useState<FormProps | null>(null)
+  const state =
+    draft ??
+    getView({
+      s: Number(params.soorah) || null,
+      a: Number(params.ayah) || null,
+      q: query,
+    })
 
   const onHandleChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = event.target
 
     switch (name) {
       case 'soorah':
-        setState((prev) => ({
-          ...prev,
+        setDraft({
+          ...state,
           s: Number(value),
           a: null,
           q: null,
           view: name,
-        }))
+        })
         break
       case 'ayah':
-        setState((prev) => ({
-          ...prev,
-          s: Number(prev.s),
+        setDraft({
+          ...state,
+          s: Number(state.s),
           a: Number(value),
           q: null,
           view: name,
-        }))
+        })
         break
       case 'search':
-        setState((prev) => ({
-          ...prev,
+        setDraft({
+          ...state,
           s: null,
           a: null,
           q: value,
           view: name,
-        }))
-        break
-      case 'translator':
-        setState((prev) => ({ ...prev, t: 1 }))
+        })
         break
     }
   }
@@ -99,7 +86,6 @@ export const Form = () => {
           name="soorah"
           value={state?.s ?? 0}
           onChange={onHandleChange}
-          suppressHydrationWarning
         >
           <option value="0">Izaberi Suru:</option>
           {soorahList.map(({ id, title }) => (
@@ -120,7 +106,6 @@ export const Form = () => {
           max={286}
           value={state?.a || ''}
           onChange={onHandleChange}
-          suppressHydrationWarning
         />
 
         <div className="col-span-3 text-center ">
@@ -136,10 +121,9 @@ export const Form = () => {
           name="search"
           value={state?.q || ''}
           onChange={onHandleChange}
-          suppressHydrationWarning
         />
 
-        <button className="btn btn-success col-span-5" type="submit" suppressHydrationWarning>
+        <button className="btn btn-success col-span-5" type="submit">
           Pretraži
         </button>
       </div>

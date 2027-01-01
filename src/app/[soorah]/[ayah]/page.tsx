@@ -5,7 +5,7 @@ import { Bismillah } from '@/components/Bismillah/Bismillah'
 import { ColoredText } from '@/components/ColoredText/ColoredText'
 import { soorahAyahTitle } from '@/helpers/soorahAyahTitle'
 import { getView } from '@/utility/getView'
-import { type AyahResponseType, getAyahService } from './getAyahService'
+import { getAyahService } from './getAyahService'
 import { PaginateAyah } from './PaginateAyah'
 
 type AyahProps = {
@@ -54,13 +54,7 @@ const AyahPage = async (props: AyahProps) => {
     notFound()
   }
 
-  let out: AyahResponseType
-  try {
-    out = await getAyahService({ soorah, ayah })
-  } catch (_error) {
-    // If ayah is not found or database error, return 404
-    notFound()
-  }
+  const out = await getAyahService({ soorah, ayah })
 
   const { content, arabic, transliteration } = out
 

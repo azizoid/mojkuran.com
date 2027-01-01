@@ -1,8 +1,10 @@
 'use client'
 
 import { Smartphone } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
 import useSWR from 'swr'
-import { fetcher } from '@/utility/fetcher'
+import { fetcher, shouldRetryOnError } from '@/utility/fetcher'
+import { prayerTimesUrl } from '@/utility/prayerTimes'
 import { LoaderDots } from '../LoaderDots'
 
 const namazIosAppUrl = 'https://apps.apple.com/app/id6760599914'
@@ -16,13 +18,43 @@ const prayersListEmpty = [
   { id: 6, title: 'Jatsija', time: '--:--' },
 ]
 
+const desktop = '(min-width: 48rem)'
+
+function subscribe(onChange: () => void) {
+  const media = window.matchMedia(desktop)
+  let timer: ReturnType<typeof setTimeout>
+  function update() {
+    clearTimeout(timer)
+    // Sarajevo midnight always falls on a whole UTC hour, including DST changes.
+    if (media.matches) {
+      const hour = 60 * 60 * 1000
+      timer = setTimeout(update, hour - (Date.now() % hour))
+    }
+    onChange()
+  }
+  media.addEventListener('change', update)
+  document.addEventListener('visibilitychange', update)
+  window.addEventListener('pageshow', update)
+  update()
+  return () => {
+    clearTimeout(timer)
+    media.removeEventListener('change', update)
+    document.removeEventListener('visibilitychange', update)
+    window.removeEventListener('pageshow', update)
+  }
+}
+
+const getUrl = () => (window.matchMedia(desktop).matches ? prayerTimesUrl(new Date()) : null)
+const serverUrl = () => null
+
 export const PrayerWidget = () => {
-  const { data, error } = useSWR(['https://api.vaktija.ba/vaktija/v1/77', 'vaktija'], fetcher, {
-    revalidateOnMount: true,
-    dedupingInterval: 60 * 60 * 1000, // TTL of 1 hour
+  const url = useSyncExternalStore(subscribe, getUrl, serverUrl)
+  const { data, error } = useSWR(url, fetcher<{ vakat: string[] }>, {
+    shouldRetryOnError,
+    dedupingInterval: 60 * 60 * 1000,
   })
 
-  if (error) return <div />
+  if (!url || error) return null
   if (!data) return <LoaderDots />
 
   const updatedPrayers = prayersListEmpty.map((prayer, i) => ({
@@ -47,13 +79,13 @@ export const PrayerWidget = () => {
       </div>
 
       <div className="grid grid-cols-2 divide-y lg:grid-cols-3">
-        {updatedPrayers.map((prayer, index) => (
+        {updatedPrayers.map((prayer) => (
           <div
             key={prayer.id}
             className="flex place-content-center gap-2 p-2 hover:bg-gray-100 border-b"
           >
-            <span className="text-right font-medium">{updatedPrayers[index].title}</span>
-            <time className="tabular-nums">{updatedPrayers[index].time}</time>
+            <span className="text-right font-medium">{prayer.title}</span>
+            <time className="tabular-nums">{prayer.time}</time>
           </div>
         ))}
       </div>
