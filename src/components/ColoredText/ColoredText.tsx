@@ -15,23 +15,16 @@ type ColoredTextProps = {
 
 export const ColoredText = ({ content }: ColoredTextProps) => {
   const text = content.split(' ')
-  let randomColor = 0
+  let offset = 0
 
   return (
     <div className="flex flex-wrap">
       {text.map((word, index) => {
-        if (randomColor === coloredTextcolors.length) {
-          randomColor = 0
-        }
-
-        // Use word + position in original string for stable key
-        const startPos = content.indexOf(
-          word,
-          index > 0 ? text.slice(0, index).join(' ').length : 0
-        )
+        const startPos = offset
+        offset += word.length + 1
         return (
           <span
-            style={{ color: coloredTextcolors[randomColor++] }}
+            style={{ color: coloredTextcolors[index % coloredTextcolors.length] }}
             className="px-1 py-0.5 hover:bg-gray-100 hover:cursor-pointer"
             key={`${word}-${startPos}`}
           >

@@ -1,8 +1,7 @@
 const MARKS = /\p{M}/gu
 
 /** @param {string} value */
-const fold = (value) =>
-  value.normalize('NFD').replace(MARKS, '').toLowerCase().replace(/đ/g, 'dj')
+const fold = (value) => value.normalize('NFD').replace(MARKS, '').toLowerCase().replace(/đ/g, 'dj')
 
 /** @param {string} value */
 export const normalizeBosnian = (value) => fold(value)
@@ -34,5 +33,8 @@ export const matchedText = (content, normalizedNeedle) => {
   const start = normalized.indexOf(normalizedNeedle)
   if (start < 0) return undefined
 
-  return content.slice(sourceRanges[start].start, sourceRanges[start + normalizedNeedle.length - 1].end)
+  return content.slice(
+    sourceRanges[start].start,
+    sourceRanges[start + normalizedNeedle.length - 1].end
+  )
 }

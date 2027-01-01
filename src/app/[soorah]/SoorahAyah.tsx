@@ -19,11 +19,7 @@ export const SoorahAyah = ({ data, sajda }: SoorahAyahProps) => (
       </span>
       <span>{data.content}</span>
     </div>
-    <Link
-      href={buildUrl(data.soorah, data.ayah)}
-      className="read-ayah"
-      title="oxu"
-    >
+    <Link href={buildUrl(data.soorah, data.ayah)} className="read-ayah" title="oxu">
       <FaExternalLinkAlt />
     </Link>
   </li>

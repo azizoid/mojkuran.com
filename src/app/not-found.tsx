@@ -1,5 +1,5 @@
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Link } from '@/components/Link'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 export default function NotFound() {
   return (

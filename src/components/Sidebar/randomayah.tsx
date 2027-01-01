@@ -1,7 +1,8 @@
 import useSWR from 'swr'
 import { buildUrl } from '@/helpers/buildUrl'
 import { soorahAyahTitle } from '@/helpers/soorahAyahTitle'
-import { fetcher } from '@/utility/fetcher'
+import type { DisplayData } from '@/helpers/types'
+import { fetcher, shouldRetryOnError } from '@/utility/fetcher'
 import { Card } from '../Card/Card'
 import { LoaderDots } from '../LoaderDots'
 
@@ -10,12 +11,14 @@ export const RandomAyah = () => {
     data,
     isLoading,
     error: isError,
-  } = useSWR(['/api/v2/random', 'randomAyah'], fetcher, {
+  } = useSWR('/api/v2/random', fetcher<DisplayData>, {
+    shouldRetryOnError,
     revalidateOnMount: true,
-    dedupingInterval: 60 * 60 * 1000, // TTL of 1 hour
+    dedupingInterval: 60 * 60 * 1000,
   })
 
-  if (isLoading || isError) {
+  if (isError) return null
+  if (isLoading || !data) {
     return <LoaderDots />
   }
 

@@ -1,60 +1,30 @@
 'use client'
 import { TerminalIcon } from 'lucide-react'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useState } from 'react'
 import useSWR from 'swr'
 import { SOORAH_LIST } from '@/assets/soorah-list-object'
 import { LoaderDots } from '@/components/LoaderDots'
 import { Pagination } from '@/components/Pagination/Pagination'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import type { ResponseProps } from '@/helpers/types'
-import { fetcher } from '@/utility/fetcher'
-import { decodePathSegment } from '@/utility/decodePathSegment'
+import type { ResponseErrorType, ResponseProps } from '@/helpers/types'
+import { fetcher, HttpError, shouldRetryOnError } from '@/utility/fetcher'
+import { useSearchQuery } from '@/utility/useSearchQuery'
 import { SearchAyah } from './SearchAyah'
 
-// Static export needs one enumerated shell for /search/{anything};
-// the Worker maps every /search/* URL onto this shell (URL bar unchanged,
-// useParams() reads the real path)
-export const generateStaticParams = () => [{ search: 'app' }]
-
 const Search = () => {
-  const [searchQuery, setSearchQuery] = useState('')
+  const search = useSearchQuery()
+  return <SearchResults key={search} searchQuery={search} />
+}
+
+function SearchResults({ searchQuery }: { searchQuery: string }) {
   const [currentPage, setCurrentPage] = useState(1)
-  const prevSearchRef = useRef<string>('')
-
-  useEffect(() => {
-    const [route, search] = window.location.pathname.split('/').filter(Boolean)
-    if (route === 'search' && search && search !== 'app') {
-      setSearchQuery(decodePathSegment(search))
-    }
-  }, [])
-
-  // Reset page to 1 when search query changes
-  useEffect(() => {
-    if (searchQuery && searchQuery !== prevSearchRef.current) {
-      setCurrentPage(1)
-      prevSearchRef.current = searchQuery
-    }
-  }, [searchQuery])
-
-  // Memoize searchBody for stable SWR key reference
-  const searchBody = useMemo(
-    () => ({
-      search: searchQuery,
-      page: String(currentPage),
-    }),
-    [searchQuery, currentPage]
-  )
-
-  // SWR automatically refetches when the key changes
-  const { data, error, isLoading } = useSWR<ResponseProps>(
-    searchQuery.length > 2 ? ['/api/v3/search', searchBody] : null,
-    (url: [string, string]) => fetcher(url, searchBody, 'POST'),
-    {
-      refreshInterval: 0,
-      dedupingInterval: 60 * 60 * 1000, // TTL of 1 hour
-      keepPreviousData: false,
-    }
+  const { data, error, isLoading } = useSWR(
+    searchQuery.length > 2
+      ? (['/api/v3/search', { search: searchQuery, page: currentPage }] as const)
+      : null,
+    ([url, body]) => fetcher<ResponseProps | ResponseErrorType>(url, body),
+    { shouldRetryOnError, dedupingInterval: 60 * 60 * 1000 }
   )
 
   if (isLoading) {
@@ -62,13 +32,15 @@ const Search = () => {
   }
 
   if (error || data?.out === null) {
+    const invalid = error instanceof HttpError && [400, 413].includes(error.status)
+    const message = invalid
+      ? 'Provjerite unos. Pretraga prihvata najviše 8 riječi i 128 znakova.'
+      : 'Pretraga trenutno nije dostupna. Pokušajte ponovo.'
     return (
       <Alert variant="destructive">
         <TerminalIcon className="h-4 w-4" />
 
-        <AlertDescription>
-          {error ? 'Pretraga trenutno nije dostupna. Pokušajte ponovo.' : 'Riječ nije pronađena'}
-        </AlertDescription>
+        <AlertDescription>{error ? message : 'Riječ nije pronađena'}</AlertDescription>
       </Alert>
     )
   }

@@ -1,22 +1,32 @@
-export const fetcher = async <T>(
-  url: [string, string],
-  data: T | null = null,
-  method: 'GET' | 'POST' = 'GET'
-) => {
-  const [fetchUrl] = url
+export class HttpError extends Error {
+  readonly status: number
 
-  const response = await fetch(fetchUrl, {
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    method: method === 'POST' ? 'POST' : 'GET',
-    ...(data && { body: JSON.stringify(data) }),
-  })
-
-  if (!response.ok) {
-    throw new Error('An error occurred while fetching the data.')
+  constructor(status: number) {
+    super(`Request failed with status ${status}`)
+    this.status = status
   }
+}
 
-  const responseData = await response.json()
-  return responseData
+export function shouldRetryOnError(error: unknown) {
+  return (
+    !(error instanceof HttpError) ||
+    error.status >= 500 ||
+    error.status === 429 ||
+    error.status === 408
+  )
+}
+
+export async function fetcher<T>(url: string, data?: unknown): Promise<T> {
+  const response = await fetch(
+    url,
+    data === undefined
+      ? undefined
+      : {
+          headers: { 'Content-Type': 'application/json' },
+          method: 'POST',
+          body: JSON.stringify(data),
+        }
+  )
+  if (!response.ok) throw new HttpError(response.status)
+  return response.json()
 }

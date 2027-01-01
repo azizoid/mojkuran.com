@@ -4,15 +4,15 @@ import useSWR from 'swr'
 
 import type { SoorahListProps } from '@/assets/soorah-list-object'
 import { Link } from '@/components/Link'
-import { fetcher } from '@/utility/fetcher'
+import { fetcher, shouldRetryOnError } from '@/utility/fetcher'
 
 export const TopbarLinks = () => {
   const { data: topLinks } = useSWR<SoorahListProps[]>(
-    [`/api/v2/random/topbar`, 'topbarLinks'],
-    (url: [string, string]) => fetcher(url),
+    '/api/v2/random/topbar',
+    fetcher<SoorahListProps[]>,
     {
-      refreshInterval: 0,
-      dedupingInterval: 60 * 60 * 1000, // TTL of 1 hour
+      shouldRetryOnError,
+      dedupingInterval: 60 * 60 * 1000,
       keepPreviousData: false,
     }
   )
@@ -20,7 +20,8 @@ export const TopbarLinks = () => {
   return (
     <ol className="flex w-full justify-center space-x-5 text-sm text-gray-500 md:text-base">
       {topLinks
-        ?.sort((a, b) => a.id - b.id)
+        ?.slice()
+        .sort((a, b) => a.id - b.id)
         .map(({ id, title }) => (
           <li key={id} className="group relative flex items-center justify-center">
             <Link

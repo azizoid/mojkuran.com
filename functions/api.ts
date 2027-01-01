@@ -6,13 +6,13 @@
 // Private records and the serialized MiniSearch index are fetched from R2 and
 // memoized per isolate; /data/* remains a public 404 route.
 
+import MiniSearch from 'minisearch'
 import { soorahList } from '../src/assets/soorah-list-object'
 import { initialPaginate } from '../src/helpers/paginate'
 import type { DisplayData, ResponseErrorType, ResponseProps } from '../src/helpers/types'
 import { matchedText, normalizeBosnian } from '../src/search/normalizeBosnian.mjs'
 import { getView } from '../src/utility/getView'
 import { selectRandomItems } from '../src/utility/selectRandomItems'
-import MiniSearch from 'minisearch'
 
 type R2Object = { json: <T>() => Promise<T>; text: () => Promise<string> }
 type R2Bucket = { get: (key: string) => Promise<R2Object | null> }
@@ -23,7 +23,7 @@ type Env = {
 
 type ApiRecord = { id: number; content: string; content_latinized: string }
 type SearchDocument = { id: number; soorah: number; ayah: number; content: string }
-type SearchCandidate = { id: number; score: number; matches: string[] }
+type SearchCandidate = { record: ApiIndex['order'][number]; terms?: string[] }
 
 type ApiIndex = {
   // sorted by soorah then ayah, so matches walk out already in response order
@@ -104,9 +104,7 @@ const loadData = (env: Env) => {
 
 const loadSearchIndex = (env: Env) => {
   searchIndex ??= (async () => {
-    const object = await env.SEARCH_DATA.get(
-      `mojkuran/${SEARCH_DATA_VERSION}/search-index.json`
-    )
+    const object = await env.SEARCH_DATA.get(`mojkuran/${SEARCH_DATA_VERSION}/search-index.json`)
     if (!object) throw new Error('Missing private search index')
     return MiniSearch.loadJSON<SearchDocument>(await object.text(), SEARCH_INDEX_OPTIONS)
   })().catch((error) => {
@@ -159,59 +157,46 @@ const searchService = async (request: Request, env: Env) => {
       return Response.json({ error: 'Invalid page' }, { status: 400 })
     }
 
-    const { order, normalized, byId } = await loadData(env)
-
+    const fuzzy = search.split(/\s+/).some((term) => fuzzyDistance(term) !== false)
+    const [{ order, normalized, byId }, index] = await Promise.all([
+      loadData(env),
+      fuzzy ? loadSearchIndex(env) : null,
+    ])
     const perPage = initialPaginate.perPage
     const skip = (currentPage - 1) * perPage
-
-    const exactHits: DisplayData[] = []
+    const hits: SearchCandidate[] = []
     const exactIds = new Set<number>()
+
+    // Keep literal hits in Quran order, then append MiniSearch's ranked results.
     for (let i = 0; i < normalized.length; i++) {
       if (!normalized[i].includes(search)) continue
       const record = order[i]
       exactIds.add(record.rec.id)
-      exactHits.push({
-        id: record.rec.id,
-        soorah: record.soorah,
-        ayah: record.ayah,
-        content: record.rec.content,
-        matches: [matchedText(record.rec.content, search) ?? rawSearch],
-      })
+      hits.push({ record })
     }
-
-    const fuzzyHits: DisplayData[] = []
-    if (search.split(/\s+/).some((term) => fuzzyDistance(term) !== false)) {
-      const index = await loadSearchIndex(env)
-      const candidates: SearchCandidate[] = index
-        .search(search, { fuzzy: fuzzyDistance, combineWith: 'AND' })
-        .filter((result) => !exactIds.has(Number(result.id)))
-        .flatMap((result) => {
-          const record = byId.get(Number(result.id))
-          if (!record) return []
-          const matches = result.terms
-            .map((term) => matchedText(record.rec.content, term))
-            .filter((match): match is string => Boolean(match))
-          return [{ id: Number(result.id), score: result.score, matches }]
-        })
-        .sort((a, b) => b.score - a.score)
-
-      for (const candidate of candidates) {
-        const record = byId.get(candidate.id)
-        if (!record) continue
-        fuzzyHits.push({
-          id: candidate.id,
-          soorah: record.soorah,
-          ayah: record.ayah,
-          content: record.rec.content,
-          matches: candidate.matches,
-        })
+    if (index) {
+      for (const result of index.search(search, { fuzzy: fuzzyDistance, combineWith: 'AND' })) {
+        const id = Number(result.id)
+        if (exactIds.has(id)) continue
+        const record = byId.get(id)
+        if (record) hits.push({ record, terms: result.terms })
       }
     }
 
-    // Keep literal/folded substring hits in Quran order, followed by fuzzy results
-    // ranked by MiniSearch. This retains existing matches while making typo hits visible.
-    const hits = [...exactHits, ...fuzzyHits]
-    const out = hits.slice(skip, skip + perPage)
+    // Building source ranges for highlighting is only needed for the visible page.
+    const out: DisplayData[] = hits.slice(skip, skip + perPage).map(({ record, terms }) => {
+      const {
+        soorah,
+        ayah,
+        rec: { id, content },
+      } = record
+      const matches = terms
+        ? terms
+            .map((term) => matchedText(content, term))
+            .filter((match): match is string => Boolean(match))
+        : [matchedText(content, search) ?? rawSearch]
+      return { id, soorah, ayah, content, matches }
+    })
 
     // v2 contract kept: empty page → "no results" body (even past the end)
     const payload: ResponseProps | ResponseErrorType = out.length
